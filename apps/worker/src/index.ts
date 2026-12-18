@@ -37,6 +37,7 @@ import { syncPublishReconciliations } from "../../../packages/server/publish-rec
 import { processWebhookDeliveries } from "../../../packages/server/webhooks";
 import { processFirstComments } from "../../../packages/server/first-comments";
 import { cleanupExpiredIdempotencyKeys } from "../../../packages/server/api-v1-posts";
+import { runAlertChecks } from "../../../packages/server/alerts";
 
 // Error reporting; disabled unless SENTRY_DSN is set.
 Sentry.init({
@@ -245,6 +246,11 @@ async function dispatch() {
       const sync = await syncDueComments();
       if (sync.inserted)
         console.log(JSON.stringify({ event: "comment_sync", ...sync }));
+    });
+    await periodic("alerts", 5 * 60_000, async () => {
+      const alerts = await runAlertChecks();
+      if (alerts.new || alerts.resolved)
+        console.log(JSON.stringify({ event: "operational_alerts", ...alerts }));
     });
     await periodic("databaseBackup", 60 * 60 * 1000, async () => {
       const backup = await runDueDatabaseBackup();

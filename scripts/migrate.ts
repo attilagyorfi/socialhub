@@ -29,6 +29,7 @@ try {
     "019_locales.sql",
     "020_meta_compliance.sql",
     "021_social_comments.sql",
+    "023_operational_alerts.sql",
     "024_api_keys.sql",
     "025_api_idempotency.sql",
     "026_client_external_ref.sql",
