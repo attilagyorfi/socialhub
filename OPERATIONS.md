@@ -91,6 +91,27 @@ Enable object versioning or provider-native recovery where available, server-sid
 
 An organization owner must disconnect and revoke every live provider grant before requesting organization deletion. Align database backups, object versions and provider-native recovery windows with the published retention policy. The online worker removes current database rows and objects, but cannot shorten an immutable backup provider's expiry window.
 
+## Partner import
+
+`npm run clients:import -- --file <clients.csv|clients.json> --as <owner-or-admin email>`
+creates several clients in the operator's organization in one step. Columns
+(CSV with `,` or `;`, or a JSON list / `{ "clients": [...] }`): `name`,
+`external_ref`, `channels`, `approvers`; lists are separated by `|` in CSV.
+`docs/partnerimport-minta.csv` is a sample with invented data.
+
+- Without `--apply` it is a dry run: nothing is written, the output shows what
+  would happen. Any file error stops the whole import.
+- A row whose `external_ref` or name already exists in the organization is
+  skipped, so the same file can be run again.
+- `channels` (facebook, instagram, linkedin, tiktok, google) is saved in the
+  brand profile as the plan; the accounts are still connected one by one under
+  Connected accounts.
+- Each approver gets a `CLIENT_REVIEWER` invitation email for that client.
+  Existing members are reported as `already_member` and need access set on the
+  Team page.
+- Rows are processed one by one: if a row fails midway, the clients created
+  before it remain; fix the file and run it again.
+
 ## Rollout and rollback
 
 Apply migrations once before dependent application code. Deploy the worker and web with the same `APP_REVISION`, verify readiness, sign-in, admin Operations, one upload and one mock delivery, then increase traffic. Keep the previous application image available. Rolling back code is allowed only while it remains compatible with the applied schema; otherwise ship a forward fix.
