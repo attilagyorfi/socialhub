@@ -10,7 +10,7 @@ Jelölések:
 ## Nyitott
 
 - [x] Meta App Review-beadás előtti ellenőrzés: az `APP_REVIEW.md` minden pontját vesd össze a kóddal (útvonalak, callbackek, jogi oldalak, engedélylista), és a hiányokat javítsd vagy listázd a PR-ban. A beadást Attila végzi. (PR #50, 2026-12-18)
-- [x] A `feat/f0-alerts-restore-drill` ág állapotának tisztázása: ha a riasztások (worker-szívverés, DEAD feladatok, bizonytalan Meta-küldés) és a visszaállítási próba nincs a `main`-ben, fejezd be és hozd be. (PR #__, 2026-12-18)
+- [x] A `feat/f0-alerts-restore-drill` ág állapotának tisztázása: ha a riasztások (worker-szívverés, DEAD feladatok, bizonytalan Meta-küldés) és a visszaállítási próba nincs a `main`-ben, fejezd be és hozd be. (PR #51, 2026-12-18)
 - [ ] Partnerimport: ügyfelek létrehozása CSV- vagy JSON-fájlból (név, `external_ref`, csatornák, jóváhagyók), hogy az 5 G2A-ügyfél betöltése egy lépés legyen. Valódi ügyféladatot nem tölt be.
 - [ ] Dokumentáció-szinkron: a ROADMAP és az OPERATIONS a valós állapotra; jelezd a PR-ban, mi avult el a growth_engine `SOCIAL_HUB_TERV.md` fájljában.
 - [ ] Kommentkezelés: válaszsablonok és hozzárendelés csapattaghoz, ha még hiányzik (SOCIAL_HUB_TERV F3).
