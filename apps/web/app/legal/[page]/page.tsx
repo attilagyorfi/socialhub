@@ -1,13 +1,16 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import {
-  DEFAULT_LOCALE,
-  isLocale,
   LOCALE_COOKIE,
   translate,
+  type Locale,
   type MessageKey,
 } from "../../../i18n/core";
+import {
+  linkifyLegalText,
+  resolvePublicLocale,
+} from "../../../components/legal-text";
 
 type Section = { title: MessageKey; body: MessageKey };
 type LegalPage = { title: MessageKey; sections: Section[] };
@@ -64,7 +67,19 @@ const pages: Record<string, LegalPage> = {
 const BULLET = "• ";
 
 // Plain-text body → paragraphs ("\n\n") and lists (consecutive "• " lines).
-function renderBody(text: string) {
+function renderInline(text: string, locale: Locale) {
+  return linkifyLegalText(text, locale).map((segment, i) =>
+    segment.kind === "link" ? (
+      <a key={i} href={segment.href}>
+        {segment.text}
+      </a>
+    ) : (
+      segment.text
+    ),
+  );
+}
+
+function renderBody(text: string, locale: Locale) {
   return text.split("\n\n").flatMap((block, b) => {
     const nodes: ReactNode[] = [];
     let items: string[] = [];
@@ -74,7 +89,7 @@ function renderBody(text: string) {
         nodes.push(
           <ul key={`${b}-ul-${nodes.length}`}>
             {items.map((item, i) => (
-              <li key={i}>{item}</li>
+              <li key={i}>{renderInline(item, locale)}</li>
             ))}
           </ul>,
         );
@@ -82,7 +97,11 @@ function renderBody(text: string) {
     };
     const flushLines = () => {
       if (lines.length)
-        nodes.push(<p key={`${b}-p-${nodes.length}`}>{lines.join(" ")}</p>);
+        nodes.push(
+          <p key={`${b}-p-${nodes.length}`}>
+            {renderInline(lines.join(" "), locale)}
+          </p>,
+        );
       lines = [];
     };
     for (const line of block.split("\n")) {
@@ -102,25 +121,47 @@ function renderBody(text: string) {
 
 export default async function Legal({
   params,
+  searchParams,
 }: {
   params: Promise<{ page: string }>;
+  searchParams: Promise<{ lang?: string | string[] }>;
 }) {
   const slug = (await params).page;
   if (!Object.hasOwn(pages, slug)) notFound();
   const page = pages[slug];
-  const saved = (await cookies()).get(LOCALE_COOKIE)?.value;
-  const locale = isLocale(saved) ? saved : DEFAULT_LOCALE;
+  const locale = resolvePublicLocale({
+    query: (await searchParams).lang,
+    cookie: (await cookies()).get(LOCALE_COOKIE)?.value,
+    acceptLanguage: (await headers()).get("accept-language"),
+  });
   const t = (key: MessageKey) => translate(locale, key);
   return (
     <main className="legal" lang={locale}>
       <a href="/">← G2A Social Hub</a>
+      <p className="legal-lang">
+        <a
+          href="?lang=hu"
+          lang="hu"
+          aria-current={locale === "hu" || undefined}
+        >
+          Magyar
+        </a>{" "}
+        ·{" "}
+        <a
+          href="?lang=en"
+          lang="en"
+          aria-current={locale === "en" || undefined}
+        >
+          English
+        </a>
+      </p>
       <h1>{t(page.title)}</h1>
       <p className="notice">{t("legal.draftNotice")}</p>
       <p className="legal-updated">{t("legal.lastUpdated")}</p>
       {page.sections.map((section) => (
         <section key={section.title}>
           <h2>{t(section.title)}</h2>
-          {renderBody(t(section.body))}
+          {renderBody(t(section.body), locale)}
         </section>
       ))}
     </main>
