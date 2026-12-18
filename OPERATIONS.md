@@ -93,24 +93,27 @@ An organization owner must disconnect and revoke every live provider grant befor
 
 ## Partner import
 
-`npm run clients:import -- --file <clients.csv|clients.json> --as <owner-or-admin email>`
-creates several clients in the operator's organization in one step. Columns
-(CSV with `,` or `;`, or a JSON list / `{ "clients": [...] }`): `name`,
-`external_ref`, `channels`, `approvers`; lists are separated by `|` in CSV.
+`npm run clients:import -- --file <clients.csv|clients.json> --as <owner-or-admin email> [--org <organization id>]`
+creates several clients in one step. Columns (CSV with `,` or `;`, or a JSON
+list / `{ "clients": [...] }`): `name`, `external_ref`, `channels`,
+`approvers`; lists are separated by `|` in CSV.
 `docs/partnerimport-minta.csv` is a sample with invented data.
 
-- Without `--apply` it is a dry run: nothing is written, the output shows what
-  would happen. Any file error stops the whole import.
+- Without `--apply` it is a dry run: nothing is written, the output shows the
+  target organization and what would happen. Any file error (also a repeated
+  name or `external_ref`) stops the whole import.
+- If the user is owner or admin in more than one organization, `--org` is
+  required.
 - A row whose `external_ref` or name already exists in the organization is
-  skipped, so the same file can be run again.
+  skipped (the output says which matched), so the same file can be run again.
+- Each client is created with its `external_ref` and channels in one
+  transaction; a failed row leaves nothing behind.
 - `channels` (facebook, instagram, linkedin, tiktok, google) is saved in the
   brand profile as the plan; the accounts are still connected one by one under
   Connected accounts.
-- Each approver gets a `CLIENT_REVIEWER` invitation email for that client.
-  Existing members are reported as `already_member` and need access set on the
-  Team page.
-- Rows are processed one by one: if a row fails midway, the clients created
-  before it remain; fix the file and run it again.
+- Each approver gets one `CLIENT_REVIEWER` invitation email covering all new
+  clients they approve. Existing members and addresses with a pending
+  invitation are reported; set their access on the Team page.
 
 ## Rollout and rollback
 

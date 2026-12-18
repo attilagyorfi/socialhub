@@ -186,12 +186,23 @@ export function parseClientImport(
   const rows: ClientImportRow[] = [];
   const errors: ImportError[] = [];
   const refs = new Map<string, number>();
+  const names = new Map<string, number>();
   for (const item of items) {
     const result = validate(item.line, item.draft);
     if ("message" in result) {
       errors.push(result);
       continue;
     }
+    const nameKey = result.name.toLowerCase();
+    const sameName = names.get(nameKey);
+    if (sameName !== undefined) {
+      errors.push({
+        line: item.line,
+        message: `A(z) ${result.name} ügyfél már szerepel a(z) ${sameName}. sorban.`,
+      });
+      continue;
+    }
+    names.set(nameKey, item.line);
     if (result.externalRef) {
       const seen = refs.get(result.externalRef);
       if (seen !== undefined) {
