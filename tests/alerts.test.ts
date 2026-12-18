@@ -243,4 +243,61 @@ describe("operational alerts", () => {
     const [, , text] = sendMail.mock.calls[0] as unknown as string[];
     expect(text).toContain("típus: publish_uncertain");
   });
+  it("alerts on dead media, analytics and uncertain first-comment jobs", async () => {
+    const w = await workspace();
+    const accountId = await account(w, "HEALTHY");
+    const asset = crypto.randomUUID();
+    await db.query(
+      `INSERT INTO media_assets(id,organization_id,client_id,name,object_key,mime_type,size_bytes)
+       VALUES($1,$2,$3,'a.mp4',$4,'video/mp4',10)`,
+      [asset, w.org, w.client, `k/${asset}`],
+    );
+    await db.query(
+      `INSERT INTO media_processing_jobs(organization_id,client_id,media_asset_id,status)
+       VALUES($1,$2,$3,'DEAD')`,
+      [w.org, w.client, asset],
+    );
+    await db.query(
+      `INSERT INTO analytics_sync_jobs(organization_id,client_id,social_account_id,kind,snapshot_day,status)
+       VALUES($1,$2,$3,'PROFILE',current_date,'DEAD')`,
+      [w.org, w.client, accountId],
+    );
+    const job = await deadPublishJob(w);
+    await db.query("UPDATE publish_jobs SET status='DONE' WHERE id=$1", [job]);
+    await db.query(
+      `INSERT INTO first_comment_jobs(organization_id,client_id,target_id,idempotency_key,status)
+       SELECT organization_id,client_id,target_id,gen_random_uuid(),'UNCERTAIN'
+       FROM publish_jobs WHERE id=$1`,
+      [job],
+    );
+    expect(await runAlertChecks()).toMatchObject({ new: 3 });
+    const [, , text] = sendMail.mock.calls[0] as unknown as string[];
+    for (const kind of [
+      "media_dead",
+      "analytics_dead",
+      "first_comment_uncertain",
+    ])
+      expect(text).toContain(`típus: ${kind}`);
+  });
+
+  it("does not claim a problem another worker inserted meanwhile", async () => {
+    const w = await workspace();
+    await account(w);
+    const query = db.query.bind(db);
+    const spy = vi
+      .spyOn(db, "query")
+      .mockImplementation(async (sql, params) => {
+        if (String(sql).includes("SET notified_at=now()"))
+          await query(
+            "INSERT INTO operational_alerts(fingerprint,kind) VALUES('media_dead:other','media_dead')",
+          );
+        return query(sql, params);
+      });
+    expect(await runAlertChecks()).toMatchObject({ new: 1 });
+    spy.mockRestore();
+    const other = await db.query<{ notified_at: Date | null }>(
+      "SELECT notified_at FROM operational_alerts WHERE fingerprint='media_dead:other'",
+    );
+    expect(other.rows[0].notified_at).toBeNull();
+  });
 });

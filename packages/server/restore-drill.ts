@@ -62,14 +62,20 @@ export function databaseIdentity(url: string) {
 
 // The drill must never touch the production database server: it creates and
 // drops its own database on the target server, so the target has to be a
-// different host/port than DATABASE_URL (when set).
+// different host/port than DATABASE_URL. The same server can be reachable
+// under another host name, so runRestoreDrill also checks that the target
+// database is empty and, when readable, that the server identifiers differ.
 export function assertRestoreTarget(
   restoreUrl: string | undefined,
   productionUrl: string | undefined,
 ) {
   if (!restoreUrl) throw new Error("RESTORE_DATABASE_URL is required");
   const target = databaseIdentity(restoreUrl);
-  if (!productionUrl) return target;
+  // Without DATABASE_URL the guard cannot compare servers: fail closed.
+  if (!productionUrl)
+    throw new Error(
+      "DATABASE_URL is required to rule out the production server",
+    );
   let production: ReturnType<typeof databaseIdentity>;
   try {
     production = databaseIdentity(productionUrl);
@@ -95,12 +101,48 @@ export function withDatabase(url: string, database: string) {
   return parsed.toString();
 }
 
-// A second guard against the wrong target: production always has tables.
+// A second guard against the wrong target, checked on the database named in
+// RESTORE_DATABASE_URL before anything is created: production has tables.
 export function assertEmptyTarget(publicTables: string[]) {
   if (publicTables.length)
     throw new Error(
       `The restore target is not empty (${publicTables.length} tables in public schema)`,
     );
+}
+
+// pg_restore's stderr can quote restored rows (COPY CONTEXT lines, input
+// values). Only the first error line is kept, without quoted values.
+export function restoreErrorSummary(stderr: string) {
+  const line =
+    stderr.split("\n").find((l) => l.startsWith("pg_restore: error:")) ??
+    "pg_restore: error (no details)";
+  return redactSecrets(line)
+    .replace(/:\s*"[^"]*"\s*$/, ': "[value]"')
+    .replace(/\s*(DETAIL|CONTEXT|Command was):.*$/, "")
+    .slice(0, 300);
+}
+
+// Moves the password out of the URL so it is not visible in the process list.
+export function splitPassword(url: string) {
+  const parsed = new URL(url);
+  const password = decodeURIComponent(parsed.password);
+  parsed.password = "";
+  return { url: parsed.toString(), password };
+}
+
+async function serverIdentifier(connectionString: string) {
+  const client = new Client({ connectionString });
+  try {
+    await client.connect();
+    const result = await client.query(
+      "SELECT system_identifier::text AS id FROM pg_control_system()",
+    );
+    return result.rows[0]?.id as string | undefined;
+  } catch {
+    return undefined; // not readable without privileges; host check remains
+  } finally {
+    await client.end().catch(() => {});
+  }
 }
 
 export function newestBackup(backups: StoredBackup[]) {
@@ -149,15 +191,23 @@ export async function runRestoreDrill(): Promise<RestoreDrillReport> {
     assertRestoreTarget(restoreUrl, process.env.DATABASE_URL);
     admin = new Client({ connectionString: restoreUrl });
     await admin.connect();
+    const tables = await admin.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname='public'",
+    );
+    assertEmptyTarget(tables.rows.map((row) => row.tablename as string));
+    const [targetId, productionId] = await Promise.all([
+      serverIdentifier(restoreUrl!),
+      serverIdentifier(process.env.DATABASE_URL!),
+    ]);
+    if (targetId && productionId && targetId === productionId)
+      throw new Error(
+        "RESTORE_DATABASE_URL points to the same database server as DATABASE_URL",
+      );
     report.database = drillDatabaseName(new Date());
     await admin.query(`CREATE DATABASE "${report.database}"`);
     const drillUrl = withDatabase(restoreUrl!, report.database);
     client = new Client({ connectionString: drillUrl });
     await client.connect();
-    const tables = await client.query(
-      "SELECT tablename FROM pg_tables WHERE schemaname='public'",
-    );
-    assertEmptyTarget(tables.rows.map((row) => row.tablename as string));
 
     const backup = newestBackup(await listBackups());
     if (!backup) throw new Error("No backup found under backups/postgres/");
@@ -175,20 +225,25 @@ export async function runRestoreDrill(): Promise<RestoreDrillReport> {
 
     const started = performance.now();
     try {
+      const target = splitPassword(drillUrl);
       await run(
         process.env.PG_RESTORE_PATH || "pg_restore",
         [
           "--no-owner",
           "--no-acl",
           "--exit-on-error",
-          `--dbname=${drillUrl}`,
+          `--dbname=${target.url}`,
           file,
         ],
-        { timeout: 60 * 60_000, maxBuffer: 10 * 1024 * 1024 },
+        {
+          timeout: 60 * 60_000,
+          maxBuffer: 10 * 1024 * 1024,
+          env: { ...process.env, PGPASSWORD: target.password },
+        },
       );
     } catch (error) {
       const stderr = (error as { stderr?: string }).stderr ?? "";
-      throw new Error(`pg_restore failed: ${stderr.trim().slice(0, 2000)}`);
+      throw new Error(`pg_restore failed: ${restoreErrorSummary(stderr)}`);
     }
     report.restoreSeconds =
       Math.round((performance.now() - started) / 100) / 10;

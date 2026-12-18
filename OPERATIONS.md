@@ -41,6 +41,7 @@ minutes across all organizations. It raises an alert for:
 | `queue_stuck`               | oldest due publish/media job waiting over 5 minutes           |
 | `analytics_dead`            | `DEAD` analytics sync job                                     |
 | `approval_email_failed`     | approval email failed three times                             |
+| `first_comment_uncertain`   | first-comment job `UNCERTAIN` (provider reply lost)           |
 | `webhook_dead`              | outgoing webhook delivery `DEAD` (not `ENDPOINT_REVOKED`)     |
 | `token_unhealthy`           | connected social account with unhealthy token                 |
 
@@ -51,7 +52,12 @@ to `ALERT_EMAIL` (organization/client names and IDs only, no post content or
 tokens) and reported to Sentry as a warning per kind (fingerprint
 `operational-alert` + kind). Without `ALERT_EMAIL` the email is skipped with an
 `operational_alert_email_skipped` log line and only Sentry is notified. A failed
-email is logged (`operational_alert_email_failed`) and retried on the next run.
+email is logged (`operational_alert_email_failed`) and retried on the next run
+(the Sentry warning is repeated with each retry until the email goes out).
+Problems raised while `ALERT_EMAIL` is empty count as notified: setting it later
+only emails problems that appear afterwards, so check the Operations view once
+after setting it. On the first production run every existing `DEAD` job is
+reported in one email.
 
 The worker cannot report its own absence, and the web app does not send
 alerts. A stale worker heartbeat makes `/api/health/ready` return 503, so an
@@ -110,8 +116,12 @@ PostgreSQL 18 client (`pg_restore`). `RESTORE_DATABASE_URL` points to a
 temporary PostgreSQL server; each run creates its own `restore_drill_<time>`
 database there, restores into it and drops it at the end, so the drill can be
 repeated without recreating the server. It refuses to run when
-`RESTORE_DATABASE_URL` is missing or points to the same host and port as
-`DATABASE_URL`. It never prints connection strings.
+`RESTORE_DATABASE_URL` or `DATABASE_URL` is missing, when the two point to the
+same host and port, when the database named in `RESTORE_DATABASE_URL` already
+has tables, or when both servers report the same `system_identifier` (checked
+when readable). It never prints connection strings or restored row data: a
+`pg_restore` failure is reported as its first error line only, and the password
+is passed in `PGPASSWORD`, not on the command line.
 
 The drill checks that `schema_migrations` is not empty (migrations in the
 repository but missing from the backup are reported as "newer than backup",

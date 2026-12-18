@@ -6,7 +6,9 @@ import {
   drillDatabaseName,
   newestBackup,
   redactSecrets,
+  restoreErrorSummary,
   restoreDrillSummary,
+  splitPassword,
   withDatabase,
 } from "../packages/server/restore-drill";
 
@@ -37,8 +39,14 @@ describe("restore drill safety", () => {
     ])
       expect(assertRestoreTarget(url, production)).toBeTruthy();
     expect(
-      assertRestoreTarget("postgresql://localhost/drill", undefined),
+      assertRestoreTarget("postgresql://localhost/drill", production),
     ).toEqual({ host: "localhost", port: "5432", database: "drill" });
+  });
+
+  it("fails closed without DATABASE_URL", () => {
+    expect(() =>
+      assertRestoreTarget("postgresql://localhost/drill", undefined),
+    ).toThrow("DATABASE_URL is required");
   });
 
   it("rejects an invalid URL without echoing it", () => {
@@ -128,5 +136,32 @@ describe("restore drill verification", () => {
     expect(text).toContain("Restore drill: FAILED");
     expect(text).toContain("2.0 MB");
     expect(text).toContain("FAIL clients_have_organization");
+  });
+});
+
+describe("restore drill output", () => {
+  it("keeps only the first pg_restore error line, without row data", () => {
+    const stderr = [
+      "pg_restore: while PROCESSING TOC:",
+      'pg_restore: error: COPY failed for table "posts": ERROR:  invalid input syntax for type uuid: "secret caption text"',
+      'CONTEXT:  COPY posts, line 12: "abc\tSecret customer text\tjane@example.test"',
+      "Command was: COPY public.posts (id, caption) FROM stdin;",
+    ].join("\n");
+    const summary = restoreErrorSummary(stderr);
+    expect(summary).toBe(
+      'pg_restore: error: COPY failed for table "posts": ERROR:  invalid input syntax for type uuid: "[value]"',
+    );
+    expect(summary).not.toContain("Secret");
+    expect(summary).not.toContain("secret caption");
+    expect(restoreErrorSummary("")).toBe("pg_restore: error (no details)");
+  });
+
+  it("passes the password outside the connection URL", () => {
+    expect(
+      splitPassword("postgresql://app:p%40ss@drill.internal:5432/restore_1"),
+    ).toEqual({
+      url: "postgresql://app@drill.internal:5432/restore_1",
+      password: "p@ss",
+    });
   });
 });

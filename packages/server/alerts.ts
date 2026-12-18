@@ -9,6 +9,7 @@ import {
 export type AlertKind =
   | "publish_dead"
   | "publish_uncertain"
+  | "first_comment_uncertain"
   | "reconciliation_unresolved"
   | "media_dead"
   | "analytics_dead"
@@ -29,6 +30,11 @@ const KINDS: Record<AlertKind, { title: string; runbook: string }> = {
     title: "Bizonytalan közzététel (META_ vagy LINKEDIN_DELIVERY_UNCERTAIN)",
     runbook:
       "Incident triage 5. lépés – ne indítsd újra vakon, a platform már közzétehette.",
+  },
+  first_comment_uncertain: {
+    title: "Bizonytalan első komment (a platform válasza elveszett)",
+    runbook:
+      "Ne küldd újra vakon – nézd meg a bejegyzés alatt, megjelent-e a komment.",
   },
   reconciliation_unresolved: {
     title: "Feloldatlan közzététel-egyeztetés",
@@ -83,6 +89,9 @@ export async function collectOperationalProblems(): Promise<
          THEN 'publish_uncertain' ELSE 'publish_dead' END AS kind,
          id AS entity_id,NULL::text AS extra,organization_id,client_id
        FROM publish_jobs WHERE status='DEAD'
+       UNION ALL
+       SELECT 'first_comment_uncertain',id,NULL,organization_id,client_id
+       FROM first_comment_jobs WHERE status='UNCERTAIN'
        UNION ALL
        SELECT 'reconciliation_unresolved',id,NULL,organization_id,client_id
        FROM publish_reconciliation_jobs WHERE status='UNRESOLVED'
@@ -171,10 +180,14 @@ export async function runAlertChecks() {
     [fingerprints],
   );
   // Claiming before sending keeps two worker instances from both emailing.
+  // Only this run's problems are claimed: a row another instance inserted in
+  // the meantime stays unclaimed, so it cannot be marked notified unsent.
   const claimed = await pool.query(
     `UPDATE operational_alerts SET notified_at=now()
      WHERE resolved_at IS NULL AND notified_at IS NULL
+       AND fingerprint=ANY($1::text[])
      RETURNING fingerprint`,
+    [fingerprints],
   );
   const claimedSet = new Set(
     claimed.rows.map((row) => row.fingerprint as string),
