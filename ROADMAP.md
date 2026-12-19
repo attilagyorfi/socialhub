@@ -42,7 +42,7 @@
 - Facebook/Instagram video publishing (H.264 MP4, FFmpeg transcoding in the worker image) next to single images and carousels.
 - Comments inbox: Facebook Page and Instagram comments synchronized per client (scheduled sync for both, webhooks for Facebook Pages), with open/done status; replying and hiding need publish rights. The Meta permissions are listed in APP_REVIEW.md.
 - Hungarian and English interface (`apps/web/i18n`, every Hungarian key type-checked against English), guided product tour and self-service password reset.
-- Meta App Review support: public legal pages (privacy, terms, data deletion; still marked "Tervezet"/draft), signed data-deletion callback with status page and the checklist in `APP_REVIEW.md`, checked against the code on 2026-12-18 (PR #50).
+- Meta App Review support: public legal pages (privacy, terms, data deletion; the "Tervezet"/draft label removed after legal review, PR #57), signed data-deletion callback with status page and the checklist in `APP_REVIEW.md`, checked against the code on 2026-12-18 (PR #50).
 - Error monitoring with Sentry (web, worker, browser) with token/email/IP scrubbing and an administrator test action.
 - Worker-run daily `pg_dump` backups to object storage with retention, `npm run backup:now`, and the `npm run restore:drill` restore check with same-database guards (see OPERATIONS.md).
 - Operational alerts: a five-minute worker check (`packages/server/alerts.ts`, migration 023 `operational_alerts`) emails new problems once to `ALERT_EMAIL` and reports them to Sentry: uncertain or dead publishing, unresolved reconciliation, dead media/analytics/webhook jobs, stuck queue, failed approval emails, uncertain first comments and unhealthy tokens (PR #51).
@@ -71,7 +71,7 @@
 ### SOCIAL_HUB_TERV F0
 
 - [ ] Meta App Review: the code-side checklist is done (PR #50); the submission and screencasts are Attila's task in the Meta App Dashboard.
-- [ ] Legal pages final: the "Tervezet"/draft label stays until a legal review.
+- [x] Legal pages final: the "Tervezet"/draft label removed after legal review (PR #57).
 - [x] Operational alerts in code (`DEAD` jobs, uncertain Meta delivery, stuck queue; a stale worker heartbeat makes `/api/health/ready` fail) and the restore-drill script (PR #51). Still open for the operator: the external uptime monitor on `/api/health/ready`, `ALERT_EMAIL` on the production worker and the first drill recorded in the OPERATIONS.md drill log.
 - [ ] Loading the own partners (MMI, VIBA-TEAM, Ste-Ba, InnoK, G2A): the client import from CSV/JSON is ready (PR #52, see OPERATIONS.md); the real partner data still has to be loaded.
 

@@ -156,7 +156,6 @@ export default async function Legal({
         </a>
       </p>
       <h1>{t(page.title)}</h1>
-      <p className="notice">{t("legal.draftNotice")}</p>
       <p className="legal-updated">{t("legal.lastUpdated")}</p>
       {page.sections.map((section) => (
         <section key={section.title}>

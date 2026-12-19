@@ -15,7 +15,7 @@ Jelölések:
 - [x] Dokumentáció-szinkron: a ROADMAP és az OPERATIONS a valós állapotra; jelezd a PR-ban, mi avult el a growth_engine `SOCIAL_HUB_TERV.md` fájljában. (PR #53, 2026-12-19)
 - [x] Kommentkezelés: válaszsablonok és hozzárendelés csapattaghoz, ha még hiányzik (SOCIAL_HUB_TERV F3). Már kész volt: PR #46, migráció 031; nem kellett új kód. (2026-12-19)
 - [x] [JÓVÁHAGYÁS] Hozzáférés-igénylés utómunka (a #30 felülvizsgálatából): a jóváhagyás zárolja az igényt a meghívó kiküldése előtt (`SELECT … FOR UPDATE` vagy `PROCESSING` állapot), hogy két operátor ne küldjön két meghívót; egy közös `clientIp` segédfüggvény a `v1/handler.ts` és az `access-requests.ts` eltérő XFF-értelmezése helyett; a worker `privacy_maintenance` naplója akkor is jelenjen meg, ha csak hozzáférés-igény törlődött. (2026-12-19)
-- [ ] [JÓVÁHAGYÁS] A jogi oldalak „Tervezet” jelölésének levétele – csak jogi ellenőrzés után; az agent előkészíti a PR-t, Attila dönt.
+- [x] [JÓVÁHAGYÁS] A jogi oldalak „Tervezet” jelölésének levétele – csak jogi ellenőrzés után; az agent előkészíti a PR-t, Attila dönt. (PR #57, 2026-12-19; Attila mergeli a jogi ellenőrzés után)
 - [ ] [JÓVÁHAGYÁS] [BLOKKOLT: 2027. áprilisi fázis] Számlázás és csomagok, a Growth Engine Stripe-kódja mint minta.
 - [ ] [BLOKKOLT: LinkedIn Community Management API-hozzáférés] LinkedIn-cégoldalak.
 - [ ] [BLOKKOLT: második Meta App Review] `ads_read`, hirdetési metrikák a `metrics` végpontba.

@@ -5,8 +5,6 @@ const en = {
   "title.privacy": "Privacy Policy",
   "title.terms": "Terms of Use",
   "title.deletion": "Data deletion instructions",
-  draftNotice:
-    "Draft. This document has not yet been reviewed by a legal professional; professional legal review is required before production launch.",
   lastUpdated: "Last updated: 2026-10-15",
 
   // ---------------------------------------------------------------- Privacy
@@ -141,8 +139,6 @@ const hu = {
   "title.privacy": "Adatkezelési tájékoztató",
   "title.terms": "Felhasználási feltételek",
   "title.deletion": "Útmutató az adatok törléséhez",
-  draftNotice:
-    "Tervezet. A dokumentumot jogi szakember még nem ellenőrizte; éles indulás előtt szakmai jogi ellenőrzés szükséges.",
   lastUpdated: "Utolsó frissítés: 2026-10-15",
 
   // ---------------------------------------------------------------- Privacy
