@@ -1,6 +1,6 @@
 # Operations runbook
 
-This runbook defines the minimum staging and production checks for G2A Social Hub. Replace provider-specific examples with the actual managed-service procedures before launch and record the owner of every alert.
+This runbook defines the minimum staging and production checks for G2A Social Hub. Production web, worker, PostgreSQL and Redis run on Railway; the staging web runs on Vercel (see DEPLOYMENT.md). Record the owner of every alert.
 
 ## Health and release identity
 
@@ -86,6 +86,8 @@ call returns 503 and a "Sentry test error" issue appears in Sentry.
 7. After recovery, verify that the oldest due age decreases, no duplicate remote post appeared, and the parent post status matches all targets.
 8. For `privacy_erasure_failed`, inspect only the request type and safe error code. Restore provider revocation or storage access, then leave the durable failed request for its scheduled retry. Do not delete a privacy request to hide a failure.
 9. For a dead analytics job, inspect its safe error code and the account token-health state. Reconnect expired grants or correct app permissions, then use Settings → Operations to queue a bounded 30-day reconciliation. The request reuses existing account/target/day jobs and is safe to repeat.
+10. For `first_comment_uncertain`, the provider may already have posted the comment, so the worker never resends it. Open the post on Facebook or Instagram and add the comment by hand only if it is missing.
+11. For `webhook_dead`, check the receiving endpoint. Settings → Operations shows the number of dead deliveries; the safe error code is in `webhook_deliveries.last_error`. A `DEAD` delivery is not resent; after fixing the receiver, it can read the current state from `GET /api/v1/posts`. Rotate the secret if the receiver lost it.
 
 ## PostgreSQL backup and restore drill
 
