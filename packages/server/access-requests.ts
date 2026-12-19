@@ -51,20 +51,6 @@ export async function shouldSendMagicLink(email: string) {
   return Boolean(account.rowCount) || canCreateAccount(email);
 }
 
-// The edge proxy (Railway, Vercel) sets x-real-ip from the connection; the
-// first x-forwarded-for entry is client-supplied, so only the last one, added
-// by the nearest proxy, is used as a fallback.
-export function clientIp(request: Request) {
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  const forwarded = request.headers
-    .get("x-forwarded-for")
-    ?.split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  return forwarded?.at(-1) ?? "unknown";
-}
-
 async function operator(c: Context) {
   const person = (
     await pool.query(`SELECT email FROM "user" WHERE id=$1`, [c.userId])
@@ -160,11 +146,17 @@ export async function listAccessRequests(c: Context) {
   ).rows;
 }
 
-async function pending(id: string) {
+// An approval claims the pending request before the invitation goes out, so
+// two operators cannot send two invitations for one request. The claim lives
+// in handled_by/handled_at of a still PENDING row (no schema change), and its
+// exact handled_at value (as text, to keep the microseconds) is the token. A claim left behind by a crashed
+// request expires, so the request can be approved again later.
+const claimMinutes = 10;
+const unclaimed = `(handled_at IS NULL OR handled_at < now()-make_interval(mins => ${claimMinutes}))`;
+
+async function refuse(id: string): Promise<never> {
   const request = (
-    await pool.query("SELECT email,status FROM access_requests WHERE id=$1", [
-      id,
-    ])
+    await pool.query("SELECT status FROM access_requests WHERE id=$1", [id])
   ).rows[0];
   if (!request) throw new AppError(404, "NOT_FOUND", "Request not found.");
   if (request.status !== "PENDING")
@@ -173,7 +165,32 @@ async function pending(id: string) {
       "REQUEST_HANDLED",
       "This request has already been handled.",
     );
-  return request as { email: string };
+  throw new AppError(
+    409,
+    "REQUEST_IN_PROGRESS",
+    "Another operator is approving this request.",
+  );
+}
+
+async function claim(c: Context, id: string) {
+  const claimed = (
+    await pool.query(
+      `UPDATE access_requests SET handled_by=$2,handled_at=clock_timestamp(),updated_at=now()
+       WHERE id=$1 AND status='PENDING' AND ${unclaimed}
+       RETURNING email,handled_at::text AS token`,
+      [id, c.userId],
+    )
+  ).rows[0];
+  if (!claimed) return refuse(id);
+  return claimed as { email: string; token: string };
+}
+
+async function release(id: string, token: string) {
+  await pool.query(
+    `UPDATE access_requests SET handled_by=NULL,handled_at=NULL,updated_at=now()
+     WHERE id=$1 AND status='PENDING' AND handled_at=$2::timestamptz`,
+    [id, token],
+  );
 }
 
 export async function approveAccessRequest(
@@ -183,15 +200,21 @@ export async function approveAccessRequest(
   clientIds: string[],
 ) {
   await operator(c);
-  const request = await pending(id);
-  // A failed invitation leaves the request pending for another attempt.
-  const invitation = await inviteMember(c, request.email, role, clientIds);
+  const request = await claim(c, id);
+  let invitation: Awaited<ReturnType<typeof inviteMember>>;
+  try {
+    invitation = await inviteMember(c, request.email, role, clientIds);
+  } catch (error) {
+    // A failed invitation leaves the request pending for another attempt.
+    await release(id, request.token);
+    throw error;
+  }
   await transaction(async (tx) => {
     const updated = await tx.query(
       `UPDATE access_requests SET status='APPROVED',handled_by=$2,handled_at=now(),
        organization_id=$3,invitation_id=$4,updated_at=now()
-       WHERE id=$1 AND status='PENDING'`,
-      [id, c.userId, c.organizationId, invitation.id],
+       WHERE id=$1 AND status='PENDING' AND handled_at=$5::timestamptz`,
+      [id, c.userId, c.organizationId, invitation.id, request.token],
     );
     if (!updated.rowCount)
       throw new AppError(
@@ -209,19 +232,14 @@ export async function approveAccessRequest(
 
 export async function rejectAccessRequest(c: Context, id: string) {
   await operator(c);
-  await pending(id);
   return transaction(async (tx) => {
+    // A request under approval cannot be rejected until its claim ends.
     const updated = await tx.query(
       `UPDATE access_requests SET status='REJECTED',handled_by=$2,handled_at=now(),updated_at=now()
-       WHERE id=$1 AND status='PENDING'`,
+       WHERE id=$1 AND status='PENDING' AND ${unclaimed}`,
       [id, c.userId],
     );
-    if (!updated.rowCount)
-      throw new AppError(
-        409,
-        "REQUEST_HANDLED",
-        "This request has already been handled.",
-      );
+    if (!updated.rowCount) await refuse(id);
     await audit(tx, c, "access_request.rejected", id);
     return { ok: true };
   });

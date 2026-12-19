@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import { AppError } from "../../../../../packages/core/security";
+import { AppError, clientIp } from "../../../../../packages/core/security";
 import {
   authenticateApiKey,
   type ApiKeyContext,
@@ -23,17 +23,6 @@ class RateLimited extends AppError {
   constructor(readonly retryAfter: number) {
     super(429, "RATE_LIMITED", "Too many requests. Retry later.");
   }
-}
-
-// The same headers better-auth reads (see packages/server/auth.ts): the
-// platform proxy sets them from the connecting client. Requests without
-// either share one bucket.
-export function clientIp(request: Request) {
-  return (
-    request.headers.get("x-real-ip")?.trim() ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown"
-  );
 }
 
 async function authenticate(request: Request) {
