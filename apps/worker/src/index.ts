@@ -34,6 +34,10 @@ import {
 } from "../../../packages/server/approvals";
 import { processPrivacyMaintenance } from "../../../packages/server/privacy";
 import { syncPublishReconciliations } from "../../../packages/server/publish-reconciliation";
+import { processWebhookDeliveries } from "../../../packages/server/webhooks";
+import { processFirstComments } from "../../../packages/server/first-comments";
+import { cleanupExpiredIdempotencyKeys } from "../../../packages/server/api-v1-posts";
+import { runAlertChecks } from "../../../packages/server/alerts";
 
 // Error reporting; disabled unless SENTRY_DSN is set.
 Sentry.init({
@@ -188,6 +192,26 @@ async function dispatch() {
           }),
         );
     });
+    await periodic("webhooks", 5_000, async () => {
+      const webhooks = await processWebhookDeliveries();
+      if (
+        webhooks.delivered ||
+        webhooks.retried ||
+        webhooks.failed ||
+        webhooks.skipped
+      )
+        console.log(JSON.stringify({ event: "webhook_delivery", ...webhooks }));
+    });
+    await periodic("firstComments", 5_000, async () => {
+      const comments = await processFirstComments();
+      if (
+        comments.sent ||
+        comments.retried ||
+        comments.failed ||
+        comments.uncertain
+      )
+        console.log(JSON.stringify({ event: "first_comments", ...comments }));
+    });
     await periodic("approvalAutomation", 60_000, async () => {
       const automation = await processApprovalAutomations();
       if (automation.queued || automation.sent || automation.failed)
@@ -223,6 +247,11 @@ async function dispatch() {
       if (sync.inserted)
         console.log(JSON.stringify({ event: "comment_sync", ...sync }));
     });
+    await periodic("alerts", 5 * 60_000, async () => {
+      const alerts = await runAlertChecks();
+      if (alerts.new || alerts.resolved)
+        console.log(JSON.stringify({ event: "operational_alerts", ...alerts }));
+    });
     await periodic("databaseBackup", 60 * 60 * 1000, async () => {
       const backup = await runDueDatabaseBackup();
       if (backup.status === "created")
@@ -233,6 +262,11 @@ async function dispatch() {
     });
     await periodic("heartbeatCleanup", 60 * 60 * 1000, async () => {
       await cleanupServiceHeartbeats();
+      const idempotencyKeys = await cleanupExpiredIdempotencyKeys();
+      if (idempotencyKeys)
+        console.log(
+          JSON.stringify({ event: "idempotency_cleanup", idempotencyKeys }),
+        );
     });
   } finally {
     if (!stopping) setTimeout(dispatch, 2000);

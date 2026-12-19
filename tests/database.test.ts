@@ -25,7 +25,10 @@ beforeAll(async () => {
     "019_locales.sql",
     "020_meta_compliance.sql",
     "021_social_comments.sql",
-    "022_access_requests.sql",
+    "023_operational_alerts.sql",
+    "024_api_keys.sql",
+    "025_api_idempotency.sql",
+    "033_access_requests.sql",
   ])
     await db.exec(
       await readFile(

@@ -25,9 +25,16 @@ to `/api/health/live`. `NEXT_PUBLIC_SENTRY_DSN` and
 `NEXT_PUBLIC_SENTRY_ENVIRONMENT` must exist as service variables before the
 build because they are inlined into the browser bundle. The custom domain
 `hub.g2amarketing.hu` is attached to this service (CNAME + TXT record from the
-Railway domain settings at the DNS provider). Run migrations against the
-production database before the first release and after every release that adds
-one: `npx tsx --env-file=<production env file> scripts/migrate.ts`.
+Railway domain settings at the DNS provider); the web service listens on
+Railway's `PORT` (8080), which is the domain's target port.
+
+Migrations run automatically: the production `worker` service has the
+pre-deploy command `./node_modules/.bin/tsx scripts/migrate.ts`, so every
+release applies pending migrations over the private network before the new
+worker starts. The script holds an advisory lock and skips migrations that are
+already recorded, so reruns are safe. Migrations must stay backward compatible
+with the previous web release, because the web service may roll out before the
+worker's pre-deploy step finishes.
 
 ## Web
 
@@ -50,7 +57,7 @@ Handled requests are deleted after `DATA_RETENTION_DAYS`.
 
 ## Worker
 
-Run `npm run worker:prod` as a separate long-lived service with the same database, Redis, provider mode, encryption key and `APP_REVISION`. The supplied `Dockerfile.worker` installs FFmpeg/FFprobe and includes a database-backed healthcheck; `docker compose --profile worker up -d --build worker` exercises the same runtime locally. Do not host this polling worker as a short-lived Vercel request. Provision an always-on worker, restart policy, structured log collection, resource limits and alerts on stale heartbeat, durable `DEAD` publishing/media jobs and uncertain Meta delivery.
+Run `npm run worker:prod` as a separate long-lived service with the same database, Redis, provider mode, encryption key and `APP_REVISION`. The supplied `Dockerfile.worker` installs FFmpeg/FFprobe and includes a database-backed healthcheck; `docker compose --profile worker up -d --build worker` exercises the same runtime locally. Do not host this polling worker as a short-lived Vercel request. Provision an always-on worker, restart policy, structured log collection, resource limits and alerts on stale heartbeat, durable `DEAD` publishing/media jobs and uncertain Meta delivery. On the production worker set `ALERT_EMAIL` to the operator mailbox: the worker emails new `DEAD` jobs, uncertain Meta delivery, a stuck queue and unhealthy tokens there (see OPERATIONS.md, Alerting). A stale worker cannot alert about itself, so also add an external uptime monitor on `/api/health/ready`.
 
 Apply migrations once per release before rolling out dependent code. Seed only local mock environments. Keep Redis persistence enabled and use `noeviction`; PostgreSQL durable job records are the recovery source. Test recovery from loss of Redis before launch.
 
@@ -69,6 +76,8 @@ Use real SMTP delivery and a verified sender. Do not copy local MinIO/PostgreSQL
 Create and approve a Meta Business app before enabling live connections. Configure its valid OAuth redirect as `${APP_URL}/api/oauth/meta/callback` and its webhook callback as `${APP_URL}/api/webhooks/meta`. Set the same random `META_WEBHOOK_VERIFY_TOKEN` in Meta and the application. Request and obtain production access for `pages_show_list`, `business_management` (required to list Pages owned by a business portfolio), `pages_read_engagement`, `pages_manage_posts`, `read_insights`, `instagram_basic`, `instagram_content_publish` and `instagram_manage_insights`; development-role access alone is not a production approval.
 
 Set `META_INTEGRATION_ENABLED=true`, `META_APP_ID`, `META_APP_SECRET` and an explicitly reviewed `META_GRAPH_VERSION` (v26.0 is current as of 2026-10). For a business-type app, also set `META_LOGIN_CONFIG_ID` to a Facebook Login for Business configuration that grants the permissions above; the login dialog then uses `config_id` instead of `scope`. Upgrade the pinned version only after staging OAuth, Page discovery, image/video publishing, token refresh and webhook tests. `S3_PUBLIC_ENDPOINT` must be HTTPS and publicly downloadable by Meta for the lifetime of the signed media URL. Keep the bucket private; the application supplies a short-lived signed object URL.
+
+LinkedIn personal-profile publishing needs a LinkedIn developer app with the "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn" products. Register `${APP_URL}/api/oauth/linkedin/callback` as its authorized redirect URL and set `LINKEDIN_INTEGRATION_ENABLED=true`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI` (the same callback URL) and `LINKEDIN_API_VERSION` (a reviewed `YYYYMM` version; LinkedIn retires each version after about a year). If any of them is missing the integration stays off and returns `PROVIDER_NOT_CONFIGURED`. Company pages are not supported yet. Automated tests use recorded responses and make no LinkedIn calls.
 
 After connecting the staging Page or Instagram professional account through the application, set `META_STAGING_ACCOUNT_ID` to its local UUID. Publish one uniquely identifiable test post through the normal approval and worker flow, wait for its provider receipt, then run `npm run meta:verify`. The verifier prints only safe check names, account/platform identity and normalized metric field names. It fails unless OAuth identity, every required permission, recent provider content, profile insights, a receipt-backed publication from the last seven days and that post's insights are all readable. It never prints tokens or raw provider payloads.
 
