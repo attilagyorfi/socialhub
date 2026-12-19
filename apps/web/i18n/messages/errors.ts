@@ -131,6 +131,7 @@ const en = {
     "This client already has a reply template with this name.",
   REPLY_TEMPLATE_LIMIT: "This client has reached the reply template limit.",
   REQUEST_CLOSED: "This privacy request is already closed.",
+  REQUEST_HANDLED: "This request has already been handled.",
   REQUEST_RUNNING: "This deletion is already being processed.",
   REVIEWER_REQUIRED: "Choose an internal reviewer.",
   REVOCATION_REQUIRED:
@@ -304,6 +305,7 @@ const hu = {
   REPLY_TEMPLATE_LIMIT:
     "Ennél az ügyfélnél nem fér el több válaszsablon. Törölj egyet, és próbáld újra.",
   REQUEST_CLOSED: "Ez az adatvédelmi kérelem már lezárult.",
+  REQUEST_HANDLED: "Ezt az igényt már elbírálták.",
   REQUEST_RUNNING: "Ez a törlés már folyamatban van.",
   REVIEWER_REQUIRED: "Válassz belső jóváhagyót.",
   REVOCATION_REQUIRED:

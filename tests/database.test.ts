@@ -28,6 +28,7 @@ beforeAll(async () => {
     "023_operational_alerts.sql",
     "024_api_keys.sql",
     "025_api_idempotency.sql",
+    "033_access_requests.sql",
   ])
     await db.exec(
       await readFile(

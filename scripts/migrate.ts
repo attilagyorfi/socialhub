@@ -39,6 +39,7 @@ try {
     "030_first_comments_hashtag_sets.sql",
     "031_comment_templates_assignments.sql",
     "032_client_media_uploads.sql",
+    "033_access_requests.sql",
   ]) {
     const exists = await conn.query(
       "SELECT 1 FROM schema_migrations WHERE name=$1",
