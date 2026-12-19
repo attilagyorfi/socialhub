@@ -73,7 +73,7 @@
 - [ ] Meta App Review: the code-side checklist is done (PR #50); the submission and screencasts are Attila's task in the Meta App Dashboard.
 - [ ] Legal pages final: the "Tervezet"/draft label stays until a legal review.
 - [x] Operational alerts in code (`DEAD` jobs, uncertain Meta delivery, stuck queue; a stale worker heartbeat makes `/api/health/ready` fail) and the restore-drill script (PR #51). Still open for the operator: the external uptime monitor on `/api/health/ready`, `ALERT_EMAIL` on the production worker and the first drill recorded in the OPERATIONS.md drill log.
-- [ ] Loading the own partners (MMI, VIBA-TEAM, Ste-Ba, InnoK, G2A): the client import from CSV/JSON is in PR #52, waiting for approval because it grants client access.
+- [ ] Loading the own partners (MMI, VIBA-TEAM, Ste-Ba, InnoK, G2A): the client import from CSV/JSON is ready (PR #52, see OPERATIONS.md); the real partner data still has to be loaded.
 
 ### SOCIAL_HUB_TERV F1
 

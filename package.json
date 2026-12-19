@@ -20,6 +20,7 @@
     "db:seed": "tsx --env-file=.env scripts/seed.ts",
     "restore:drill": "tsx scripts/restore-drill.ts",
     "backup:now": "tsx scripts/backup-now.ts",
+    "clients:import": "tsx --env-file=.env scripts/import-clients.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

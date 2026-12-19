@@ -188,6 +188,30 @@ Enable object versioning or provider-native recovery where available, server-sid
 
 An organization owner must disconnect and revoke every live provider grant before requesting organization deletion. Align database backups, object versions and provider-native recovery windows with the published retention policy. The online worker removes current database rows and objects, but cannot shorten an immutable backup provider's expiry window.
 
+## Partner import
+
+`npm run clients:import -- --file <clients.csv|clients.json> --as <owner-or-admin email> [--org <organization id>]`
+creates several clients in one step. Columns (CSV with `,` or `;`, or a JSON
+list / `{ "clients": [...] }`): `name`, `external_ref`, `channels`,
+`approvers`; lists are separated by `|` in CSV.
+`docs/partnerimport-minta.csv` is a sample with invented data.
+
+- Without `--apply` it is a dry run: nothing is written, the output shows the
+  target organization and what would happen. Any file error (also a repeated
+  name or `external_ref`) stops the whole import.
+- If the user is owner or admin in more than one organization, `--org` is
+  required.
+- A row whose `external_ref` or name already exists in the organization is
+  skipped (the output says which matched), so the same file can be run again.
+- Each client is created with its `external_ref` and channels in one
+  transaction; a failed row leaves nothing behind.
+- `channels` (facebook, instagram, linkedin, tiktok, google) is saved in the
+  brand profile as the plan; the accounts are still connected one by one under
+  Connected accounts.
+- Each approver gets one `CLIENT_REVIEWER` invitation email covering all new
+  clients they approve. Existing members and addresses with a pending
+  invitation are reported; set their access on the Team page.
+
 ## Rollout and rollback
 
 Apply migrations once before dependent application code. Deploy the worker and web with the same `APP_REVISION`, verify readiness, sign-in, admin Operations, one upload and one mock delivery, then increase traffic. Keep the previous application image available. Rolling back code is allowed only while it remains compatible with the applied schema; otherwise ship a forward fix.

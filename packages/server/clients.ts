@@ -15,6 +15,14 @@ export async function listClients(userId: string) {
     )
   ).rows;
 }
+// Starting brand profile of a new client.
+export function defaultBrandProfile(name: string) {
+  return {
+    brandName: name,
+    toneOfVoice: "Clear, helpful and professional",
+    languages: "English, Hungarian",
+  };
+}
 export async function createClient(
   userId: string,
   name: string,
@@ -58,15 +66,7 @@ export async function createClient(
     ).rows[0];
     await tx.query(
       "INSERT INTO brand_profiles(organization_id,client_id,profile) VALUES($1,$2,$3)",
-      [
-        org,
-        client.id,
-        JSON.stringify({
-          brandName: name,
-          toneOfVoice: "Clear, helpful and professional",
-          languages: "English, Hungarian",
-        }),
-      ],
+      [org, client.id, JSON.stringify(defaultBrandProfile(name))],
     );
     await audit(
       tx,
