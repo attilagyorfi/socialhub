@@ -2,7 +2,7 @@
 
 Ez a dokumentum a G2A Social Hub Meta-alkalmazásának App Review-beadásához készült. A Meta felületének gombjait, menüpontjait és az engedélyek nevét angolul hagytuk, mert a Developer Dashboard és a beadási űrlap is angol.
 
-> A jogi oldalak (`/legal/privacy`, `/legal/terms`, `/legal/deletion`) **tervezetek**; éles indulás előtt jogi ellenőrzés szükséges. Az oldalak tetején látható „Draft / Tervezet” figyelmeztetés a beadáskor is maradhat.
+> A jogi oldalak (`/legal/privacy`, `/legal/terms`, `/legal/deletion`) jogi ellenőrzésen átestek; a „Draft / Tervezet” figyelmeztetés lekerült róluk.
 
 ---
 
