@@ -8,6 +8,7 @@ import {
   expireRejectedUploads,
   exportUploads,
 } from "./client-media";
+import { accessRequestsTableExists } from "./access-requests-table";
 import { derivedObjectKeys, mediaBucket, storageClient } from "./media";
 import { audit, transaction } from "./transaction";
 
@@ -422,11 +423,7 @@ export async function exportUserData(userId: string) {
       [userId],
     ),
     exportUploads(userId),
-    pool.query(
-      `SELECT id,name,email,company,message,locale,status,handled_at,created_at
-         FROM access_requests WHERE email=lower($1) ORDER BY created_at`,
-      [profile.email],
-    ),
+    exportAccessRequests(profile.email),
   ]);
   await pool.query(
     `INSERT INTO audit_logs(
@@ -455,7 +452,7 @@ export async function exportUserData(userId: string) {
     auditEvents: events.rows,
     invitations: invitations.rows,
     privacyRequests: requests.rows,
-    accessRequests: accessRequests.rows,
+    accessRequests,
   };
 }
 
@@ -534,9 +531,10 @@ async function eraseUser(request: PrivacyRequest) {
       `DELETE FROM member_invitations WHERE lower(email)=lower($1)`,
       [person.email],
     );
-    await tx.query(`DELETE FROM access_requests WHERE email=lower($1)`, [
-      person.email,
-    ]);
+    if (await accessRequestsTableExists(tx))
+      await tx.query(`DELETE FROM access_requests WHERE email=lower($1)`, [
+        person.email,
+      ]);
     await tx.query(
       `UPDATE audit_logs SET metadata=metadata-'email'-'actor'-'assignedTo'
        WHERE actor_id=$1 OR resource_id=$1`,
@@ -835,9 +833,21 @@ export async function processRetentionPolicies(
   return { completed, failed };
 }
 
+async function exportAccessRequests(email: string) {
+  if (!(await accessRequestsTableExists(pool))) return [];
+  return (
+    await pool.query(
+      `SELECT id,name,email,company,message,locale,status,handled_at,created_at
+         FROM access_requests WHERE email=lower($1) ORDER BY created_at`,
+      [email],
+    )
+  ).rows;
+}
+
 // Access requests belong to no organization, so the deployment-wide
 // DATA_RETENTION_DAYS applies to the handled ones.
 export async function purgeHandledAccessRequests() {
+  if (!(await accessRequestsTableExists(pool))) return 0;
   const days = Math.max(30, Number(process.env.DATA_RETENTION_DAYS) || 365);
   const result = await pool.query(
     `DELETE FROM access_requests WHERE status<>'PENDING'

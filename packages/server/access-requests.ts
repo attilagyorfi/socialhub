@@ -4,6 +4,7 @@ import { AppError } from "../core/security";
 import type { Context } from "./context";
 import { sendMail } from "./mail";
 import { accessRequestMail } from "./mail-templates";
+import { accessRequestsTableExists } from "./access-requests-table";
 import { inviteMember } from "./team";
 import { audit, transaction } from "./transaction";
 
@@ -150,6 +151,7 @@ export async function submitAccessRequest(input: {
 
 export async function listAccessRequests(c: Context) {
   await operator(c);
+  if (!(await accessRequestsTableExists(pool))) return [];
   return (
     await pool.query(
       `SELECT id,name,email,company,message,locale,created_at
