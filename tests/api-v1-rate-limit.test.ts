@@ -28,9 +28,10 @@ const { createApiKey } = await import("../packages/server/api-keys");
 const { rateLimit, rateLimitWithRetry } = await import(
   "../packages/server/queue"
 );
-const { apiKeyRequestLimit, authFailureLimit, clientIp } = await import(
+const { apiKeyRequestLimit, authFailureLimit } = await import(
   "../apps/web/app/api/v1/handler"
 );
+const { clientIp } = await import("../packages/core/security");
 const { GET } = await import("../apps/web/app/api/v1/clients/route");
 
 beforeAll(async () => {
@@ -112,14 +113,16 @@ describe("rate limit helpers", () => {
     expect(FakeRedis.store.get("rate:k")?.value).toBe(2);
   });
 
-  it("takes the client IP like better-auth does", () => {
+  it("takes the client IP from the edge proxy's headers", () => {
     const ip = (headers: Record<string, string>) =>
       clientIp(new Request("http://localhost/", { headers }));
     expect(
       ip({ "x-real-ip": "203.0.113.5", "x-forwarded-for": "1.1.1.1" }),
     ).toBe("203.0.113.5");
+    // The first forwarded entry is client-supplied, so the proxy-appended
+    // last one counts: a forged header cannot pick a fresh bucket.
     expect(ip({ "x-forwarded-for": " 203.0.113.6 , 10.0.0.1" })).toBe(
-      "203.0.113.6",
+      "10.0.0.1",
     );
     expect(ip({})).toBe("unknown");
   });
@@ -174,17 +177,19 @@ describe("/api/v1 rate limits", () => {
     await expectRateLimited(await call());
   });
 
-  it("uses the first x-forwarded-for address without x-real-ip", async () => {
+  it("uses the proxy-appended x-forwarded-for address without x-real-ip", async () => {
     const request = (forwarded: string) =>
       GET(
         new Request("http://localhost/api/v1/clients", {
           headers: { "x-forwarded-for": forwarded },
         }),
       );
+    // A client forging a new first entry on every try still shares the
+    // bucket of the address the nearest proxy appended.
     for (let i = 0; i < authFailureLimit; i++)
-      expect((await request(`203.0.113.9, 10.0.0.${i}`)).status).toBe(401);
-    await expectRateLimited(await request("203.0.113.9, 10.0.0.99"));
-    expect((await request("203.0.113.10, 10.0.0.1")).status).toBe(401);
+      expect((await request(`10.0.0.${i}, 203.0.113.9`)).status).toBe(401);
+    await expectRateLimited(await request("10.0.0.99, 203.0.113.9"));
+    expect((await request("10.0.0.1, 203.0.113.10")).status).toBe(401);
   });
 
   it("answers 503 when Redis is unavailable instead of skipping the limit", async () => {

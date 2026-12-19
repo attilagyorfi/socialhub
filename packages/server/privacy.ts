@@ -857,6 +857,19 @@ export async function purgeHandledAccessRequests() {
   return result.rowCount ?? 0;
 }
 
+// The worker logs a run only when it did or failed something, including a run
+// that only purged handled access requests.
+export function privacyMaintenanceWorthLogging(
+  result: Awaited<ReturnType<typeof processPrivacyMaintenance>>,
+) {
+  return Boolean(
+    result.erasures.completed ||
+      result.erasures.failed ||
+      result.retention.failed ||
+      result.accessRequests,
+  );
+}
+
 export async function processPrivacyMaintenance(limit = 10) {
   const erasures = await processErasureRequests(limit);
   const retention = await processRetentionPolicies(limit);

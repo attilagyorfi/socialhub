@@ -30,13 +30,13 @@ vi.mock("../packages/server/mail", () => mail);
 const {
   approveAccessRequest,
   canCreateAccount,
-  clientIp,
   isPlatformAdmin,
   listAccessRequests,
   rejectAccessRequest,
   shouldSendMagicLink,
   submitAccessRequest,
 } = await import("../packages/server/access-requests");
+const { clientIp } = await import("../packages/core/security");
 
 const operatorEmail = "operator@example.test";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -193,7 +193,76 @@ describe("access requests", () => {
     await expect(
       approveAccessRequest(c, id, "CONTENT_CREATOR", []),
     ).rejects.toMatchObject({ code: "CLIENT_REQUIRED" });
-    expect((await requestRow(email))[0].status).toBe("PENDING");
+    expect((await requestRow(email))[0]).toMatchObject({
+      status: "PENDING",
+      handled_at: null,
+    });
+    // The failed attempt released its claim, so the next one goes through.
+    await approveAccessRequest(c, id, "CONTENT_CREATOR", [c.clientId]);
+    expect((await requestRow(email))[0].status).toBe("APPROVED");
+  });
+
+  it("lets only one of two concurrent approvals send an invitation", async () => {
+    const c = await workspace();
+    const email = unique("race");
+    await submitAccessRequest({ name: "Race", email, locale: "hu" });
+    const id = (await requestRow(email))[0].id;
+    await settle();
+    mail.sendMail.mockClear();
+    // While the first approval is sending its invitation, a second operator
+    // tries to approve and to reject the same request.
+    const rivals: Promise<unknown>[] = [];
+    mail.sendMail.mockImplementationOnce(async () => {
+      rivals.push(
+        approveAccessRequest(c, id, "CONTENT_CREATOR", [c.clientId]),
+        rejectAccessRequest(c, id),
+      );
+      await Promise.allSettled(rivals);
+    });
+    const invitation = await approveAccessRequest(c, id, "CONTENT_CREATOR", [
+      c.clientId,
+    ]);
+    for (const rival of rivals)
+      await expect(rival).rejects.toMatchObject({
+        status: 409,
+        code: "REQUEST_IN_PROGRESS",
+      });
+    expect(mailsTo(email)).toHaveLength(1);
+    expect(
+      (
+        await db.query(
+          "SELECT 1 FROM member_invitations WHERE email=$1 AND status='PENDING'",
+          [email],
+        )
+      ).rows,
+    ).toHaveLength(1);
+    expect((await requestRow(email))[0]).toMatchObject({
+      status: "APPROVED",
+      invitation_id: invitation.id,
+    });
+  });
+
+  it("lets a request be approved again once a stale claim expires", async () => {
+    const c = await workspace();
+    const email = unique("stale");
+    await submitAccessRequest({ name: "S", email, locale: "hu" });
+    const id = (await requestRow(email))[0].id;
+    await db.query(
+      "UPDATE access_requests SET handled_by=$2,handled_at=now()-interval '5 minutes' WHERE id=$1",
+      [id, c.userId],
+    );
+    await expect(
+      approveAccessRequest(c, id, "CONTENT_CREATOR", [c.clientId]),
+    ).rejects.toMatchObject({ code: "REQUEST_IN_PROGRESS" });
+    await expect(rejectAccessRequest(c, id)).rejects.toMatchObject({
+      code: "REQUEST_IN_PROGRESS",
+    });
+    await db.query(
+      "UPDATE access_requests SET handled_at=now()-interval '11 minutes' WHERE id=$1",
+      [id],
+    );
+    await approveAccessRequest(c, id, "CONTENT_CREATOR", [c.clientId]);
+    expect((await requestRow(email))[0].status).toBe("APPROVED");
   });
 
   it("rejects a request", async () => {

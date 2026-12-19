@@ -32,7 +32,10 @@ import {
   expireDueApprovals,
   processApprovalAutomations,
 } from "../../../packages/server/approvals";
-import { processPrivacyMaintenance } from "../../../packages/server/privacy";
+import {
+  privacyMaintenanceWorthLogging,
+  processPrivacyMaintenance,
+} from "../../../packages/server/privacy";
 import { syncPublishReconciliations } from "../../../packages/server/publish-reconciliation";
 import { processWebhookDeliveries } from "../../../packages/server/webhooks";
 import { processFirstComments } from "../../../packages/server/first-comments";
@@ -228,11 +231,7 @@ async function dispatch() {
     });
     await periodic("privacy", 60_000, async () => {
       const privacy = await processPrivacyMaintenance();
-      if (
-        privacy.erasures.completed ||
-        privacy.erasures.failed ||
-        privacy.retention.failed
-      )
+      if (privacyMaintenanceWorthLogging(privacy))
         console.log(
           JSON.stringify({ event: "privacy_maintenance", ...privacy }),
         );
