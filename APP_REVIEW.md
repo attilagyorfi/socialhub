@@ -2,7 +2,7 @@
 
 Ez a dokumentum a G2A Social Hub Meta-alkalmazásának App Review-beadásához készült. A Meta felületének gombjait, menüpontjait és az engedélyek nevét angolul hagytuk, mert a Developer Dashboard és a beadási űrlap is angol.
 
-> A jogi oldalak (`/legal/privacy`, `/legal/terms`, `/legal/deletion`) tetejéről a „Draft / Tervezet” figyelmeztetés lekerült. A jelölés levétele jogi ellenőrzéshez és Attila jóváhagyásához kötött (PR #57); lásd a 6. pont első sorát.
+> A jogi oldalak (`/legal/privacy`, `/legal/terms`, `/legal/deletion`) tetejéről a „Draft / Tervezet” figyelmeztetés a jogi ellenőrzés után lekerült (PR #57).
 
 ---
 
@@ -185,7 +185,7 @@ HU: Az Instagram-hozzászólások olvasásához, megválaszolásához és elrejt
 
 ## 6. Ellenőrzőlista beadás előtt
 
-- [ ] Jogi szövegek jogi ellenőrzése megtörtént (vagy tudatosan tervezetként adjuk be).
+- [x] Jogi szövegek jogi ellenőrzése megtörtént, a „Tervezet” jelölés lekerült (PR #57).
 - [ ] `/legal/privacy`, `/legal/terms`, `/legal/deletion` publikusan, bejelentkezés nélkül elérhető.
 - [ ] `/api/meta/data-deletion` és `/api/meta/deauthorize` élesítve, a Meta „Test” funkciójával kipróbálva; a `/meta/deletion/<code>` állapotoldal működik.
 - [ ] Business verification kész.
