@@ -48,3 +48,18 @@ export function sameOrigin(request: Request) {
   )
     throw new AppError(403, "CSRF", "Invalid request origin");
 }
+
+// The client IP for rate limits. The edge proxy (Railway, Vercel) sets
+// x-real-ip from the connection; the first x-forwarded-for entry is
+// client-supplied, so only the last one, added by the nearest proxy, is used
+// as a fallback. Requests without either share one "unknown" bucket.
+export function clientIp(request: Request) {
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const forwarded = request.headers
+    .get("x-forwarded-for")
+    ?.split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return forwarded?.at(-1) ?? "unknown";
+}
